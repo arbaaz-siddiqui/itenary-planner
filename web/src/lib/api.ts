@@ -11,6 +11,7 @@ import {
   type AdminUserList,
   type SearchFilters,
 } from "./admin";
+import { parseBranding, type Branding } from "./branding";
 import { parseSSE } from "./sse";
 import type {
   ChatSession,
@@ -238,6 +239,10 @@ export const api = {
   /** Every photo of a tour, loaded when its card opens (search carries one). */
   tourImages: (tourId: number): Promise<{ images: string[] }> =>
     MOCK_MODE ? Promise.resolve({ images: [] }) : request(`/tours/${tourId}/images`),
+
+  /** Whose name, logo and contact this deployment shows (public, no sign-in). */
+  branding: async (): Promise<Branding> =>
+    parseBranding(MOCK_MODE ? await mockApi.branding() : await request("/branding")),
 
   // --- admin panel (read-only; the server answers 404 to non-admins) ---
   adminOverview: (days = 30): Promise<AdminOverview> =>

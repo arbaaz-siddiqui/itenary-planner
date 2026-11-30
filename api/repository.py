@@ -343,3 +343,71 @@ def get_itinerary_pdf(itinerary_id: str) -> tuple[str, bytes] | None:
         cur.execute("SELECT filename, pdf FROM itinerary_pdfs WHERE id = %s", (itinerary_id,))
         row = cur.fetchone()
     return (str(row[0]), bytes(row[1])) if row else None
+
+
+# --------------------------------------------------------------- branding
+def load_branding() -> dict[str, Any] | None:
+    """The saved branding row (last good company data), or None."""
+    with get_pool().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT source_url, company_name, logo_url, phone, email, logo_bytes, logo_type, "
+            "checked_at, changed_at, last_error FROM branding WHERE id = 1"
+        )
+        return cur.fetchone()
+
+
+def save_branding(
+    *,
+    source_url: str,
+    company_name: str,
+    logo_url: str,
+    phone: str,
+    email: str,
+    logo_bytes: bytes,
+    logo_type: str,
+    changed: bool,
+) -> None:
+    """Store a successful check; `changed` moves changed_at."""
+    with get_pool().connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO branding (id, source_url, company_name, logo_url, phone, email,
+                                  logo_bytes, logo_type, checked_at, changed_at, last_error)
+            VALUES (1, %(source_url)s, %(company_name)s, %(logo_url)s, %(phone)s, %(email)s,
+                    %(logo_bytes)s, %(logo_type)s, now(), now(), '')
+            ON CONFLICT (id) DO UPDATE SET
+                source_url = EXCLUDED.source_url,
+                company_name = EXCLUDED.company_name,
+                logo_url = EXCLUDED.logo_url,
+                phone = EXCLUDED.phone,
+                email = EXCLUDED.email,
+                logo_bytes = EXCLUDED.logo_bytes,
+                logo_type = EXCLUDED.logo_type,
+                checked_at = now(),
+                changed_at = CASE WHEN %(changed)s THEN now() ELSE branding.changed_at END,
+                last_error = ''
+            """,
+            {
+                "source_url": source_url,
+                "company_name": company_name,
+                "logo_url": logo_url,
+                "phone": phone,
+                "email": email,
+                "logo_bytes": logo_bytes or None,
+                "logo_type": logo_type,
+                "changed": changed,
+            },
+        )
+
+
+def record_branding_error(source_url: str, error: str) -> None:
+    """A failed check: keep the last good details, note when and why."""
+    with get_pool().connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO branding (id, source_url, checked_at, last_error)
+            VALUES (1, %s, now(), %s)
+            ON CONFLICT (id) DO UPDATE SET checked_at = now(), last_error = EXCLUDED.last_error
+            """,
+            (source_url, error[:500]),
+        )

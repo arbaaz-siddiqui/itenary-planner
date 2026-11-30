@@ -21,6 +21,8 @@ import type { ChatSession, User } from "@/lib/types";
 import { SERVICES, displayFirstName, type ServiceId } from "@/lib/services";
 import { groupSessions } from "@/lib/sessionGroups";
 import { BrandLogo } from "./BrandLogo";
+import { useBranding } from "./BrandingProvider";
+import { helpHref } from "@/lib/branding";
 import type { CardRef } from "@/lib/cardActions";
 import { titleOf } from "@/lib/cards";
 import { KIND_ICON } from "./cards/Cards";
@@ -183,6 +185,8 @@ export interface SidebarProps {
 }
 
 export function Sidebar(p: SidebarProps) {
+  const { branding } = useBranding();
+  const help = helpHref(branding);
   const router = useRouter();
   const collapsed = Boolean(p.collapsed);
   const groups = useMemo(() => groupSessions(p.sessions, p.pinned), [p.sessions, p.pinned]);
@@ -331,7 +335,8 @@ export function Sidebar(p: SidebarProps) {
         {/* Only for accounts in ADMIN_EMAILS; the server enforces it too. */}
         {p.user?.is_admin && item("admin", "Admin", ShieldCheck, () => router.push("/admin"))}
         {item("settings", "Settings", Settings, p.onSettings)}
-        {item("help", "Help", HelpCircle, () => window.open("https://www.gujjutours.com/en/contact-us", "_blank", "noopener"))}
+        {/* The company's own contact (from its company-data API). */}
+        {help && item("help", "Help", HelpCircle, () => window.open(help, "_blank", "noopener"))}
         <div className={`flex items-center gap-2.5 rounded-lg py-1.5 ${collapsed ? "justify-center" : "px-2.5"}`}>
           <span
             aria-hidden

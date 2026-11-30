@@ -49,6 +49,9 @@ def _offline_city_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     offline: a test that wants the supplier path sets CITY_SUPPLIER_LOOKUP=1
     and mocks the call."""
     monkeypatch.setenv("CITY_SUPPLIER_LOOKUP", "0")
+    # The chat API checks the company-data API at boot; tests never call it
+    # (test_branding.py sets its own URL and mocks the HTTP).
+    monkeypatch.setenv("COMPANY_DATA_URL", "off")
     import reference_data_loader
 
     reference_data_loader._SUPPLIER_CITIES.clear()

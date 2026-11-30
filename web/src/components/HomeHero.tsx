@@ -41,7 +41,7 @@ export function HomeHero({
           <div className="hero-rise mb-5 flex justify-center">
             <span className={`inline-flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs backdrop-blur ${ON_GLOW}`}>
               <span className="rounded-full bg-brand-blue px-2 py-0.5 text-[11px] font-semibold text-white">New</span>
-              Live GujjuTours prices in every answer
+              Live prices in every answer
             </span>
           </div>
 

@@ -17,6 +17,7 @@ Public API:
 
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from typing import Any
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
+import branding
 from core import format_inr
 
 # --- Brand ---
@@ -321,14 +323,74 @@ class _ItineraryPDF(FPDF):
         self.set_auto_page_break(auto=True, margin=_BOTTOM_MARGIN)
         self.set_margins(left=14, top=_TOP_MARGIN, right=14)
 
+    def _brand_of(self) -> branding.Branding:
+        # Read once per document, so a branding change mid-render cannot mix
+        # two brands in one PDF.
+        if not hasattr(self, "_gt_brand"):
+            self._gt_brand = branding.current()
+        return self._gt_brand
+
     def header(self) -> None:
-        if HEADER_IMG.exists():
+        b = self._brand_of()
+        if b == branding.DEFAULT and HEADER_IMG.exists():
             self.image(str(HEADER_IMG), x=0, y=0, w=self.w, h=_BANNER_H)
+        else:
+            _brand_header(self, b)
         self.set_y(_TOP_MARGIN)
 
     def footer(self) -> None:
-        if FOOTER_IMG.exists():
+        b = self._brand_of()
+        if b == branding.DEFAULT and FOOTER_IMG.exists():
             self.image(str(FOOTER_IMG), x=0, y=self.h - _BANNER_H, w=self.w, h=_BANNER_H)
+        else:
+            _brand_footer(self, b)
+
+
+def _brand_header(pdf: FPDF, b: branding.Branding) -> None:
+    """Letterhead from the company-data API: the logo left, contact right.
+
+    Used for every company the API answered for, GujjuTours included, so a
+    changed logo or number reaches the PDF too. The designed banner images
+    are only the fallback while nothing has come from the API.
+    """
+    top, logo_h = 5.0, 11.0
+    placed = False
+    if b.has_logo:
+        try:
+            pdf.image(io.BytesIO(b.logo_bytes), x=14, y=top, h=logo_h)
+            placed = True
+        except Exception:  # an odd SVG must not stop the PDF
+            placed = False
+    if not placed:
+        pdf.set_xy(14, top + 2)
+        pdf.set_font("Helvetica", "B", 15)
+        pdf.set_text_color(*INK)
+        pdf.cell(100, 7, _ascii(b.company_name))
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_text_color(*MUTED)
+    y = top + 1.5
+    for line in (b.phone, b.email):
+        if line:
+            pdf.set_xy(pdf.w - 14 - 90, y)
+            pdf.cell(90, 4.5, _ascii(line), align="R")
+            y += 4.5
+    pdf.set_draw_color(*BRAND_RED)
+    pdf.set_line_width(0.6)
+    pdf.line(0, _BANNER_H, pdf.w, _BANNER_H)
+    pdf.set_text_color(*INK)
+
+
+def _brand_footer(pdf: FPDF, b: branding.Branding) -> None:
+    pdf.set_draw_color(*RULE)
+    pdf.set_line_width(0.3)
+    y = pdf.h - _BANNER_H + 4
+    pdf.line(14, y, pdf.w - 14, y)
+    pdf.set_xy(14, y + 3)
+    pdf.set_font("Helvetica", "", 8.5)
+    pdf.set_text_color(*MUTED)
+    parts = [p for p in (b.company_name, b.phone, b.email) if p]
+    pdf.cell(pdf.w - 28, 5, _ascii("   |   ".join(parts)), align="C")
+    pdf.set_text_color(*INK)
 
 
 def _money(amount: float | None) -> str:

@@ -39,7 +39,13 @@ from llm import describe_current_provider
 # Setup
 # =============================================================================
 configure_logging(prod=False)
-st.set_page_config(page_title="GujjuTours Trip Planner", page_icon="🏖️", layout="wide")
+# White label: company name from the company-data API (once per process, then
+# every 24 hours; the first page waits at most 5 s for it).
+import branding  # noqa: E402
+
+branding.start_auto_refresh(wait_first=5)
+_BRAND = branding.current().company_name
+st.set_page_config(page_title=f"{_BRAND} Trip Planner", page_icon="🏖️", layout="wide")
 
 # Visual identity: off-white "desert sand + oasis" theme, glass floating navbar,
 # Fraunces/Inter type, soft image-rich cards. (surfaces/ui_theme.py)
@@ -1508,7 +1514,7 @@ def _record_debug_calls(
 _init_session()
 _render_sidebar()
 
-st.title("🏖️ GujjuTours Trip Planner")
+st.title(f"🏖️ {_BRAND} Trip Planner")
 # Show the ACTUAL active model (the live switcher's choice), not the env default —
 # otherwise the header shows a stale model name that disagrees with the sidebar.
 _active_model = st.session_state.get("model_override")

@@ -75,6 +75,7 @@ llm.py                   build_llm(): anthropic | openrouter | selfhosted
 parsers.py               every supplier response parser, data-quality filters, hotel_image_urls,
                          tenant-media URL rewrite (_TENANT_MEDIA)
 rules.py                 business rules, normalize_reply, injection guard, set_conversation_text (ContextVar)
+branding.py              white-label company (name, logo, phone, email) from the company-data API; current()/set_current(); stdlib + requests only (§17.4)
 reference_data_loader.py reads reference_data/cities.json and reference_data/hotels/dubai.json
 fx.py                    rates of exchange: live_rate_map, convert_supplier_price, _roe_pair
 geo.py, text_match.py, scheduling.py, flight_cache.py, lead_scoring.py
@@ -175,6 +176,7 @@ Each `mcp_tools/<name>.py` defines an `_impl` and registers it with `mcp.tool(na
 |---|---|---|
 | GET | `/health`, `/health/db` | liveness (no DB) / Postgres + tables |
 | GET | `/itinerary/{id}.pdf` | generated PDF (public) |
+| GET | `/branding`, `/branding/logo?v=` | white-label name, phone, email, logo (public; §17.4) |
 | POST | `/auth/register` (201), `/auth/login`, `/auth/logout` (204) | `register` takes `first_name`, `last_name` and signs in |
 | GET/PATCH | `/auth/me` | current user; PATCH updates names |
 | GET/PATCH | `/me/preferences` | `origin_city`, `usual_party_size`, `diet`, `nationality` ↔ `user_memory.facts` (empty value clears) |
@@ -200,7 +202,7 @@ Each `mcp_tools/<name>.py` defines an `_impl` and registers it with `mcp.tool(na
 - Cookies: `samesite=none; secure` when `COOKIE_SECURE` is set, or unset and `CORS_ORIGINS` contains https; otherwise `lax`. `CORS_ORIGINS` must list exact origins (e.g. `http://localhost:3000`), never `*`.
 - Boot logs (does not raise) a missing `SESSION_SECRET` or a failed migration, so `/health` stays green: check logs or `/health/db`.
 
-**Migrations** (`migrations/`, idempotent SQL, no version table): `001_init` (users, chat_sessions, chat_messages, user_memory), `002_message_options`, `003_accounts` (names, session_epoch), `004_turns`, `005_artifacts_and_trip_state` (column `trip_window`; `window` is reserved), `006_message_feedback`, `007_user_saved_pins_settings` (`chat_sessions.pinned`, `saved_cards`, `users.ui_settings`), `008_itinerary_pdfs` (PDF bytes per chat), `009_search_log` (`search_log`, `admin_audit`; see §17.2). Add new ones as `010_*.sql`, written to be re-runnable.
+**Migrations** (`migrations/`, idempotent SQL, no version table): `001_init` (users, chat_sessions, chat_messages, user_memory), `002_message_options`, `003_accounts` (names, session_epoch), `004_turns`, `005_artifacts_and_trip_state` (column `trip_window`; `window` is reserved), `006_message_feedback`, `007_user_saved_pins_settings` (`chat_sessions.pinned`, `saved_cards`, `users.ui_settings`), `008_itinerary_pdfs` (PDF bytes per chat), `009_search_log` (`search_log`, `admin_audit`; see §17.2), `010_branding` (one row: last good company data incl. logo bytes; §17.4). Add new ones as `011_*.sql`, written to be re-runnable.
 
 **Data ownership (no leaks).** Every query that touches account data puts `user_id` in its WHERE clause (or joins through `chat_sessions.user_id`), so a missing check returns nothing rather than someone else's row; by-id endpoints return 404 for another account's ids. Where data lives:
 
@@ -213,6 +215,7 @@ Each `mcp_tools/<name>.py` defines an `_impl` and registers it with `mcp.tool(na
 | Saved (hearted) cards | `saved_cards` |
 | Theme, sidebar collapsed | `users.ui_settings` |
 | Agent working state | LangGraph checkpoint tables, keyed by the session's unique `thread_id` |
+| White-label company data (last good answer, logo bytes, last check, last error) | `branding` (one row, id 1) |
 | Itinerary PDFs | files under `ITINERARY_DIR` plus a copy in `itinerary_pdfs` (saved when the turn that built them is saved; the API disk is wiped on every Railway deploy), served at `/itinerary/{id}.pdf` by unguessable id (public by design), disk first then the database |
 
 The browser keeps no account data. `localStorage` holds only the theme as a first-paint cache (`theme-pref`) and the last open chat id (used only if it is in the signed-in account's own list). Never add account data to `localStorage`; add a column or table and an owner-scoped endpoint. In-process state that tools keep between calls must be keyed by conversation (`rules.current_thread()`), never module-global: `agent_tools._LAST_PLANS` is the example.
@@ -253,7 +256,7 @@ Next.js 15.5, React 19.1, Tailwind v4 (`@tailwindcss/postcss`, no `tailwind.conf
 - `next.config.ts`: `reactStrictMode`; `images.unoptimized` (plain `<img>`, unknown supplier hosts). Rewrites (afterFiles) proxy `/auth/*`, `/chat/sessions/*`, `/chat/messages/*`, `/health/*`, `/me/*`, `/tours/*`, `/itinerary/*` to `API_PROXY_TARGET` (default `http://127.0.0.1:8000`) when `NEXT_PUBLIC_API_URL` is empty (same-origin mode).
 - `src/app/chat/stream/route.ts`: POST passthrough for SSE (rewrites buffer SSE; this route streams immediately). Node runtime, `force-dynamic`, forwards cookies, `duplex: "half"`, `X-Accel-Buffering: no`.
 - Env: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MOCK_MODE` (`"true"` → in-browser fake backend `src/lib/mock.ts`; password `wrong` shows the auth error), `NEXT_PUBLIC_AUTH_VIDEO_URL` (phone auth video), `API_PROXY_TARGET` (server side).
-- `public/brand/gujju-logo.svg` (client logo, self-hosted), `public/auth/poster.webp` (video poster), `src/app/icon.svg` (favicon).
+- `public/brand/gujju-logo.svg` (client logo, self-hosted), `public/auth/poster.webp` (video poster), `public/brand/icon.svg` (fallback favicon; the tab icon is the company-data logo when there is one, §17.4).
 
 ### Routes (`src/app`)
 
@@ -275,7 +278,7 @@ Next.js 15.5, React 19.1, Tailwind v4 (`@tailwindcss/postcss`, no `tailwind.conf
 - `Carousel.tsx`: snap strip with arrows (from `sm`), hidden scrollbar.
 - `detail/DetailPanel.tsx`: right slide-over (full width on phones, 480 px from `sm`), gallery with arrows, facts, bill-style price breakdown, "Ask the agent" + Book.
 - `SettingsDialog.tsx`: tabs Profile, Travel (preferences), Appearance (dark/light/system), Chats (export .txt, clear all); bottom sheet on phones.
-- `NameDialog.tsx` (one-time name prompt for older accounts), `SearchDialog.tsx`, `Select.tsx` (custom listbox; never use a native `<select>`), `TravelLoader.tsx`, `SafeImage.tsx` (fallback placeholder; rewrites tenant media to the CloudFront CDN), `BrandLogo.tsx`, `ItineraryPdf.tsx` (branded download card), `ItineraryView.tsx` (the Plan-mode day-by-day card with prices per step and the cost lines; logic in `lib/itinerary.ts`; the other cards fold under it).
+- `NameDialog.tsx` (one-time name prompt for older accounts), `SearchDialog.tsx`, `Select.tsx` (custom listbox; never use a native `<select>`), `TravelLoader.tsx`, `BrandingProvider.tsx` (`useBranding()`: the company, server-rendered first so no other logo flashes), `SafeImage.tsx` (fallback placeholder; rewrites tenant media to the CloudFront CDN), `BrandLogo.tsx`, `ItineraryPdf.tsx` (branded download card), `ItineraryView.tsx` (the Plan-mode day-by-day card with prices per step and the cost lines; logic in `lib/itinerary.ts`; the other cards fold under it).
 - `auth/AuthShell.tsx` (sign-in/up frame), `auth/Field.tsx` (`Field`, `SubmitButton`, `FormError`, `AuthChecking`).
 
 ### Library (`src/lib`)
@@ -333,6 +336,7 @@ Next.js 15.5, React 19.1, Tailwind v4 (`@tailwindcss/postcss`, no `tailwind.conf
 - **FX / pricing:** `AED_TO_INR`, `USD_TO_INR`, `EUR_TO_INR`, `GBP_TO_INR`, `SGD_TO_INR` (fallbacks only), `ROE_BASE_CURRENCY`, `FX_DISABLE_LIVE_ROE`, `PAYMENT_BUFFER_DAYS`, `DEPOSIT_PCT_*`, `TCS_*`, `EMI_TENURES`.
 - **HTTP / misc:** `HTTP_TIMEOUT_SECS`, `HTTP_MAX_RETRIES`, `PLACE_RADIUS_KM`, `RESTAURANT_DETAIL_WORKERS`, `RESTAURANT_DETAIL_FANOUT`, `WHATSAPP_DB_PATH`, `ITINERARY_DIR`, `PUBLIC_BASE_URL`, `NO_COLOR`.
 - **Chat API:** `CORS_ORIGINS`, `COOKIE_SECURE`, `ADMIN_EMAILS` (admin panel; unset = nobody is an admin).
+- **White label (chat API):** `COMPANY_DATA_URL` (required to turn white label on; no URL is written in the code; unset or `off` = built-in GujjuTours branding, logged as `branding_off`), `COMPANY_DATA_TOKEN` (optional; default `BOOKING_TOKEN`), `BRANDING_REFRESH_HOURS` (default 24, minimum 1).
 - **Cities:** `CITY_SUPPLIER_LOOKUP` (`0` turns the supplier city fallback off; the tests set it).
 - **Telemetry (off unless an endpoint is set):** `OTEL_EXPORTER_OTLP_ENDPOINT` (or `..._TRACES_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_CAPTURE_CONTENT` (default false), `OTEL_SDK_DISABLED`, `OTEL_PYTHON_DISABLED_INSTRUMENTATIONS` (e.g. `psycopg`). See `docs/OBSERVABILITY.md`.
 - **WhatsApp:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`.
@@ -697,3 +701,18 @@ Facts to merge into AGENTS.md when this branch lands (the lead edits AGENTS.md).
   if they cost too much at the backend.
 - The OTLP log handler's `flush` starts a thread; at interpreter exit that raises, so
   `bridge_logging` uses a subclass that swallows the RuntimeError.
+
+### 17.4 White label (company-data API)
+
+Each of the client's customers (35+ travel companies) gets its own deployment. Deploying for a new company = setting that company's supplier token; nothing is set in the admin panel.
+
+- The client's `GET /api/member/v1/company-data` (Bearer = the agent's token) answers `result.website` (used as the company name), `logo`, `mobile`, `email` for whichever agent the token belongs to. GT-021's token issued 30 Nov 2026 returns GujjuTours' profile; its older token (exp May 2027) returned all nulls, GT-018 gets 403.
+- `branding.py`: `fetch_company_data(url, token)` (https only, private/loopback hosts refused, logo downloaded: SVG/PNG/JPG/WebP by header or content sniff, max 1 MB; empty profile, 401/403 and non-JSON raise `BrandingError`), `current()` / `set_current()`, `DEFAULT` (= GujjuTours, what the app showed before), `Branding.is_default_brand` (name normalises to "gujjutours"), `company_data_url()`, `company_data_token()`, `refresh_hours()`.
+- `api/branding_routes.py`: at boot (`lifespan`) `load_saved()` applies the last saved row at once, then `refresh_loop()` checks the API in the background now and every `BRANDING_REFRESH_HOURS`. `refresh()` saves a success (`repository.save_branding`, `changed_at` moves only on a change) or the error (`record_branding_error`; last good details stay). A change runs `on_change`: `api.main` drops the cached agent (keeps the Postgres checkpointer) so the next turn's prompt has the new name and contact.
+- Public `GET /branding` (`company_name`, `phone`, `email`, `has_logo`, `logo_version`, `is_default`) and `GET /branding/logo?v=<hash>` (bytes from the DB copy, cached 1 day, CSP `sandbox` so an SVG opened directly cannot run script). Proxied by `next.config.ts` (`/branding`, `/branding/:path*`).
+- Where the brand shows: web logo (`BrandLogo`; blank placeholder until known; falls back to the company name if the image fails), collapsed-rail initial, page title (`generateMetadata` in `layout.tsx` via `lib/brandingServer.ts`, read per request), chat export names, Help (company email, then phone; GujjuTours keeps its contact page); agent prompt (`agent._brand_lines`: "You work for X" and the only phone/email it may give; nothing added while the brand is the default); `rules.get_handoff_contact()` and `rules.injection_reply()`; PDF (`itinerary_pdf`: GujjuTours keeps its banner letterhead, any other company gets a drawn header with its logo and contact plus a footer line).
+- PDF: any company the API answered for (GujjuTours included) gets the drawn header with the API logo and contact; the designed banner images are only the fallback while nothing has come from the API. The web favicon is the API logo (`generateMetadata` `icons`), fallback `public/brand/icon.svg`.
+- WhatsApp, voice (Vapi `voice_service.py`, bridge `surfaces/voice_app.py`, LiveKit `voice_livekit.py`) and Streamlit have no `branding` table: they call `branding.start_auto_refresh()` (in-memory, same checks, a daemon thread every `BRANDING_REFRESH_HOURS`) and `branding.on_change(...)` drops their cached agent. Greetings use `branding.spoken_name()` ("Gujju Tours" for GujjuTours). Set the same `BOOKING_TOKEN` (and optional branding variables) on those services.
+- Not from the API: the auth-screen video (`NEXT_PUBLIC_AUTH_VIDEO_URL`). Hard-coded "Dubai" in the off-topic reply is unchanged.
+- Tests: `tests/test_branding.py` (fetch rules, refresh/keep-last-good, prompt, rules, PDF, public endpoints), `web/src/lib/branding.test.ts`. `tests/conftest.py` sets `COMPANY_DATA_URL=off`. QA screenshots: `docs/branding-qa/`.
+- Windows gotcha: run `npm test` from a path with an upper-case drive letter (`C:\...`); from `c:/...` Vitest loads two copies of itself and every suite fails with "Cannot read properties of undefined (reading 'config')".
