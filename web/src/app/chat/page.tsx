@@ -11,6 +11,8 @@ import { useTheme, type ThemePref } from "@/lib/theme";
 import { displayFirstName, serviceById, type ServiceId } from "@/lib/services";
 import { Sidebar } from "@/components/Sidebar";
 import { BrandLogo } from "@/components/BrandLogo";
+import { useBranding } from "@/components/BrandingProvider";
+import { brandName } from "@/lib/branding";
 import { TravelLoader } from "@/components/TravelLoader";
 import { MessageList } from "@/components/MessageList";
 import { Composer, type ComposerHandle, type ComposerMode } from "@/components/Composer";
@@ -55,6 +57,7 @@ export default function ChatPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
+  const brand = brandName(useBranding().branding);
   const composerRef = useRef<ComposerHandle>(null);
 
   // Cards: saved with the heart (stored per account), and the one open in detail.
@@ -338,9 +341,9 @@ export default function ChatPage() {
   /** Download the open chat as plain text. */
   function exportChat() {
     if (!messages.length) return;
-    const title = sessions.find((x) => x.id === activeId)?.title ?? "GujjuTours chat";
+    const title = sessions.find((x) => x.id === activeId)?.title ?? `${brand} chat`;
     const body = messages
-      .map((m) => (m.role === "user" ? "You" : "GujjuTours AI") + ":\n" + m.content.trim())
+      .map((m) => (m.role === "user" ? "You" : `${brand} AI`) + ":\n" + m.content.trim())
       .join("\n\n");
     const blob = new Blob([title + "\n\n" + body + "\n"], { type: "text/plain;charset=utf-8" });
     const a = document.createElement("a");

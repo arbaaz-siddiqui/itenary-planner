@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { THEME_BOOT_SCRIPT } from "@/lib/themeBoot";
+import { BrandingProvider } from "@/components/BrandingProvider";
+import { brandName } from "@/lib/branding";
+import { serverBranding } from "@/lib/brandingServer";
 import "./globals.css";
 
 // Text: Plus Jakarta Sans, open and friendly at small sizes, with a proper
@@ -24,10 +27,15 @@ const display = localFont({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "GujjuTours AI Travel Agent",
-  description: "Plan trips anywhere: flights, hotels, tours, transfers and visas with the GujjuTours AI travel agent",
-};
+// The company comes from the chat API (its company-data API), so the title
+// is built per request: each client's deployment shows its own name.
+export async function generateMetadata(): Promise<Metadata> {
+  const name = brandName(await serverBranding());
+  return {
+    title: `${name} AI Travel Agent`,
+    description: `Plan trips anywhere: flights, hotels, tours, transfers and visas with the ${name} AI travel agent`,
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -39,7 +47,8 @@ export const viewport: Viewport = {
   themeColor: "#0b0b0f",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const branding = await serverBranding();
   return (
     // data-theme is rewritten by the boot script before first paint, so the
     // server's "dark" never flashes for a light-theme user.
@@ -47,7 +56,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className="h-full font-sans antialiased">{children}</body>
+      <body className="h-full font-sans antialiased">
+        <BrandingProvider initial={branding}>{children}</BrandingProvider>
+      </body>
     </html>
   );
 }

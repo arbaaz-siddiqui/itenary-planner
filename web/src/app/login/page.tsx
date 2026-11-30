@@ -57,7 +57,7 @@ export default function LoginPage() {
       subtitle="Sign in to pick up your trips where you left them."
       footer={
         <>
-          New to GujjuTours?{" "}
+          New here?{" "}
           <Link href="/signup" className="font-medium text-link underline-offset-4 hover:underline">
             Create an account
           </Link>
