@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { THEME_BOOT_SCRIPT } from "@/lib/themeBoot";
 import { BrandingProvider } from "@/components/BrandingProvider";
-import { brandName } from "@/lib/branding";
+import { brandName, logoSrc } from "@/lib/branding";
 import { serverBranding } from "@/lib/brandingServer";
 import "./globals.css";
 
@@ -30,8 +30,14 @@ const display = localFont({
 // The company comes from the chat API (its company-data API), so the title
 // is built per request: each client's deployment shows its own name.
 export async function generateMetadata(): Promise<Metadata> {
-  const name = brandName(await serverBranding());
+  const branding = await serverBranding();
+  const name = brandName(branding);
+  // Browser tab icon: the company's logo from its company-data API, else the
+  // built-in mark (public/brand/icon.svg).
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+  const icon = branding?.has_logo ? logoSrc(branding, apiBase) : "/brand/icon.svg";
   return {
+    icons: { icon },
     title: `${name} AI Travel Agent`,
     description: `Plan trips anywhere: flights, hotels, tours, transfers and visas with the ${name} AI travel agent`,
   };

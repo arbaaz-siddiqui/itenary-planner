@@ -332,7 +332,7 @@ class _ItineraryPDF(FPDF):
 
     def header(self) -> None:
         b = self._brand_of()
-        if b.is_default_brand and HEADER_IMG.exists():
+        if b == branding.DEFAULT and HEADER_IMG.exists():
             self.image(str(HEADER_IMG), x=0, y=0, w=self.w, h=_BANNER_H)
         else:
             _brand_header(self, b)
@@ -340,17 +340,18 @@ class _ItineraryPDF(FPDF):
 
     def footer(self) -> None:
         b = self._brand_of()
-        if b.is_default_brand and FOOTER_IMG.exists():
+        if b == branding.DEFAULT and FOOTER_IMG.exists():
             self.image(str(FOOTER_IMG), x=0, y=self.h - _BANNER_H, w=self.w, h=_BANNER_H)
         else:
             _brand_footer(self, b)
 
 
 def _brand_header(pdf: FPDF, b: branding.Branding) -> None:
-    """Letterhead for a white-label company: its logo left, contact right.
+    """Letterhead from the company-data API: the logo left, contact right.
 
-    The GujjuTours letterhead is a designed banner image; another company has
-    only what its company-data API gave us, so the header is drawn from that.
+    Used for every company the API answered for, GujjuTours included, so a
+    changed logo or number reaches the PDF too. The designed banner images
+    are only the fallback while nothing has come from the API.
     """
     top, logo_h = 5.0, 11.0
     placed = False

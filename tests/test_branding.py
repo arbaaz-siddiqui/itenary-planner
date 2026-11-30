@@ -149,6 +149,37 @@ def test_pdf_keeps_the_gujjutours_letterhead_by_default():
     assert "Acme" not in text
 
 
+def test_pdf_uses_the_api_logo_for_gujjutours_too():
+    """Once the API answered, the PDF shows its logo and contact, not the banners."""
+    branding.set_current(branding.Branding(company_name="Gujjutours", phone="+91 9875095616",
+                                           email="booking@gujjutours.com", logo_bytes=SVG, logo_type="svg"))
+    text, images = _pdf_text_and_images()
+    assert images == 0 and "+91 9875095616" in text
+
+
+def test_spoken_name_keeps_the_two_word_form_for_gujjutours():
+    assert branding.spoken_name() == "Gujju Tours"
+    branding.set_current(branding.Branding(company_name="Gujjutours"))
+    assert branding.spoken_name() == "Gujju Tours"
+    branding.set_current(ACME)
+    assert branding.spoken_name() == "Acme Holidays"
+
+
+@responses.activate
+def test_other_services_refresh_in_memory_and_notify(monkeypatch):
+    monkeypatch.setenv("COMPANY_DATA_URL", URL)
+    monkeypatch.setenv("BOOKING_TOKEN", "tok")
+    calls = []
+    monkeypatch.setattr(branding, "_listeners", [lambda: calls.append(1)])
+    _company(FULL)
+    responses.add(responses.GET, LOGO, body=SVG, content_type="image/svg+xml")
+    assert branding.refresh_once() is True and calls == [1]
+    assert branding.current().company_name == "Acme Holidays"
+    _company(FULL)
+    responses.add(responses.GET, LOGO, body=SVG, content_type="image/svg+xml")
+    assert branding.refresh_once() is False and calls == [1]  # unchanged
+
+
 def test_pdf_draws_another_company_from_its_branding():
     branding.set_current(ACME)
     text, images = _pdf_text_and_images()

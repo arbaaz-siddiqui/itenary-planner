@@ -104,9 +104,11 @@ def _heartbeat_phrase(idx: int) -> str:
     """
     return _HEARTBEATS[idx % len(_HEARTBEATS)]
 
-_GREETING = (
-    "Hi I am Nikki, from Gujju tours, How may I help you?"
-)
+def _greeting() -> str:
+    """Opening line, with the company from the company-data API."""
+    import branding
+
+    return f"Hi I am Nikki, from {branding.spoken_name()}, How may I help you?"
 
 
 def _load_voice_prompt() -> str:
@@ -127,7 +129,7 @@ class NikkiAgent(Agent):
         self._session_id = session_id
 
     async def on_enter(self) -> None:
-        await self.session.say(_GREETING)
+        await self.session.say(_greeting())
 
     async def on_user_turn_completed(
         self, turn_ctx: ChatContext, new_message: ChatMessage
@@ -234,6 +236,11 @@ class NikkiAgent(Agent):
 # Worker entrypoint — one per incoming call/room
 # =============================================================================
 async def entrypoint(ctx: JobContext) -> None:
+    # White label: company name for the greeting and prompt (once per process,
+    # then every 24 hours; waits at most 3 s on the first call).
+    import branding
+
+    await asyncio.to_thread(branding.start_auto_refresh, wait_first=3)
     # NEVER fall back to a constant: session_id becomes the LangGraph checkpoint
     # thread id, so two calls sharing it would share one conversation — the exact
     # trip-state leak the per-call room name fixed for outbound calls.

@@ -25,15 +25,20 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import logging
 import os
 import re
 import socket
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
 import requests
+
+_log = logging.getLogger(__name__)
 
 DEFAULT_NAME = "GujjuTours"
 # The client's endpoint; COMPANY_DATA_URL overrides it per deployment.
@@ -245,6 +250,74 @@ def fetch_company_data(url: str, token: str) -> Branding:
     )
 
 
+# ------------------------------------------------------- other processes
+# The chat API keeps the last good answer in Postgres (api/branding_routes.py).
+# WhatsApp, voice and Streamlit run as their own services without that table,
+# so they fetch into memory with the same rules: at start, then every
+# refresh_hours(); a failed check keeps what they had.
+_listeners: list[Callable[[], None]] = []
+_auto_started = False
+
+
+def on_change(fn: Callable[[], None]) -> None:
+    """Run `fn` after the in-memory branding changes (e.g. drop a cached agent)."""
+    _listeners.append(fn)
+
+
+def refresh_once() -> bool:
+    """Fetch now; apply and notify listeners on a change. True when changed."""
+    url = company_data_url()
+    if not url:
+        return False
+    try:
+        fresh = fetch_company_data(url, company_data_token())
+    except BrandingError as e:
+        _log.warning("branding_check_failed: %s", e)
+        return False
+    except Exception as e:
+        _log.error("branding_check_crashed: %s", e)
+        return False
+    if fresh == current():
+        return False
+    set_current(fresh)
+    _log.info("branding_changed: %s", fresh.company_name)
+    for fn in list(_listeners):
+        try:
+            fn()
+        except Exception as e:
+            _log.error("branding_listener_failed: %s", e)
+    return True
+
+
+def start_auto_refresh(*, wait_first: float = 5.0) -> None:
+    """Check in a daemon thread now and every refresh_hours(); idempotent.
+
+    Waits up to `wait_first` seconds for the first answer so the first
+    greeting or page already carries the company's name.
+    """
+    global _auto_started
+    with _lock:
+        if _auto_started:
+            return
+        _auto_started = True
+    first = threading.Event()
+
+    def loop() -> None:
+        while True:
+            refresh_once()
+            first.set()
+            time.sleep(refresh_hours() * 3600)
+
+    threading.Thread(target=loop, name="branding-refresh", daemon=True).start()
+    first.wait(wait_first)
+
+
+def spoken_name() -> str:
+    """The company name as a voice agent should say it ("Gujju Tours")."""
+    b = current()
+    return "Gujju Tours" if b.is_default_brand else b.company_name
+
+
 def from_row(row: dict[str, Any] | None) -> Branding:
     """Branding from a `branding` table row (None or empty = DEFAULT)."""
     if not row or not row.get("company_name"):
@@ -271,6 +344,10 @@ __all__ = [
     "fetch_company_data",
     "fetch_logo",
     "from_row",
+    "on_change",
     "refresh_hours",
+    "refresh_once",
     "set_current",
+    "spoken_name",
+    "start_auto_refresh",
 ]

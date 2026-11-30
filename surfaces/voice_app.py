@@ -161,6 +161,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # lazy-loaded (lru_cached) on the first /voice request — same pattern as the
     # WhatsApp service.
     configure_logging(prod=True)
+    # White label: see surfaces/whatsapp_app.py.
+    import branding
+
+    branding.on_change(get_voice_agent.cache_clear)
+    branding.start_auto_refresh(wait_first=0)
     log.info("voice_service_ready")
     yield
     log.info("voice_service_stopping")
