@@ -336,7 +336,7 @@ Next.js 15.5, React 19.1, Tailwind v4 (`@tailwindcss/postcss`, no `tailwind.conf
 - **FX / pricing:** `AED_TO_INR`, `USD_TO_INR`, `EUR_TO_INR`, `GBP_TO_INR`, `SGD_TO_INR` (fallbacks only), `ROE_BASE_CURRENCY`, `FX_DISABLE_LIVE_ROE`, `PAYMENT_BUFFER_DAYS`, `DEPOSIT_PCT_*`, `TCS_*`, `EMI_TENURES`.
 - **HTTP / misc:** `HTTP_TIMEOUT_SECS`, `HTTP_MAX_RETRIES`, `PLACE_RADIUS_KM`, `RESTAURANT_DETAIL_WORKERS`, `RESTAURANT_DETAIL_FANOUT`, `WHATSAPP_DB_PATH`, `ITINERARY_DIR`, `PUBLIC_BASE_URL`, `NO_COLOR`.
 - **Chat API:** `CORS_ORIGINS`, `COOKIE_SECURE`, `ADMIN_EMAILS` (admin panel; unset = nobody is an admin).
-- **White label (chat API):** `COMPANY_DATA_URL` (default the client's `/api/member/v1/company-data`; `off` disables), `COMPANY_DATA_TOKEN` (optional; default `BOOKING_TOKEN`), `BRANDING_REFRESH_HOURS` (default 24, minimum 1).
+- **White label (chat API):** `COMPANY_DATA_URL` (required to turn white label on; no URL is written in the code; unset or `off` = built-in GujjuTours branding, logged as `branding_off`), `COMPANY_DATA_TOKEN` (optional; default `BOOKING_TOKEN`), `BRANDING_REFRESH_HOURS` (default 24, minimum 1).
 - **Cities:** `CITY_SUPPLIER_LOOKUP` (`0` turns the supplier city fallback off; the tests set it).
 - **Telemetry (off unless an endpoint is set):** `OTEL_EXPORTER_OTLP_ENDPOINT` (or `..._TRACES_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_CAPTURE_CONTENT` (default false), `OTEL_SDK_DISABLED`, `OTEL_PYTHON_DISABLED_INSTRUMENTATIONS` (e.g. `psycopg`). See `docs/OBSERVABILITY.md`.
 - **WhatsApp:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`.

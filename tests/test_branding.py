@@ -225,7 +225,9 @@ def _client(monkeypatch, *, store=None):
 
 def test_url_and_token_come_from_the_deployment(monkeypatch):
     monkeypatch.delenv("COMPANY_DATA_URL")
-    assert branding.company_data_url() == branding.DEFAULT_COMPANY_DATA_URL
+    assert branding.company_data_url() == ""  # no URL in the code: unset = off
+    monkeypatch.setenv("COMPANY_DATA_URL", f"  {URL} ")
+    assert branding.company_data_url() == URL
     monkeypatch.setenv("COMPANY_DATA_URL", "off")
     assert branding.company_data_url() == ""
     monkeypatch.setenv("BOOKING_TOKEN", "booking")

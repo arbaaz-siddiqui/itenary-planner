@@ -72,7 +72,8 @@ def refresh() -> dict[str, Any]:
     """
     url = branding.company_data_url()
     if not url:
-        return {"ok": False, "changed": False, "error": "COMPANY_DATA_URL is off"}
+        log.warning("branding_off: COMPANY_DATA_URL is not set; built-in branding shown")
+        return {"ok": False, "changed": False, "error": "COMPANY_DATA_URL is not set"}
     with _refresh_lock:
         try:
             fresh = branding.fetch_company_data(url, branding.company_data_token())

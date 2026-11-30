@@ -9,7 +9,8 @@ the agent's Bearer token) answers::
 Each client of the platform gets its own deployment. That deployment's
 token (COMPANY_DATA_TOKEN, else BOOKING_TOKEN) decides whose profile the API
 returns, so deploying for a new client is only a matter of setting its token.
-The chat API calls `fetch_company_data` at boot and every
+COMPANY_DATA_URL (required to turn this on) says where to ask. The chat API
+calls `fetch_company_data` at boot and every
 BRANDING_REFRESH_HOURS (default 24), saves the last good answer in Postgres
 (table ``branding``) and calls `set_current`. Everything that shows the
 brand reads `current()`: the web logo (served from our own host, so a CDN outage cannot
@@ -41,15 +42,16 @@ import requests
 _log = logging.getLogger(__name__)
 
 DEFAULT_NAME = "GujjuTours"
-# The client's endpoint; COMPANY_DATA_URL overrides it per deployment.
-DEFAULT_COMPANY_DATA_URL = "https://stagingapi.gujjutours.com/api/member/v1/company-data"
 
 
 def company_data_url() -> str:
-    """Where this deployment reads its company profile ("" or "off" = never)."""
-    raw = os.environ.get("COMPANY_DATA_URL")
-    url = DEFAULT_COMPANY_DATA_URL if raw is None else raw.strip()
-    return "" if url.lower() in ("", "off", "none", "0") else url
+    """Where this deployment reads its company profile: COMPANY_DATA_URL.
+
+    No URL is written in the code; each deployment sets its own. Unset (or
+    "off") = no check, and the built-in GujjuTours branding is shown.
+    """
+    url = (os.environ.get("COMPANY_DATA_URL") or "").strip()
+    return "" if url.lower() in ("off", "none", "0") else url
 
 
 def company_data_token() -> str:
@@ -268,6 +270,7 @@ def refresh_once() -> bool:
     """Fetch now; apply and notify listeners on a change. True when changed."""
     url = company_data_url()
     if not url:
+        _log.warning("branding_off: COMPANY_DATA_URL is not set; built-in branding shown")
         return False
     try:
         fresh = fetch_company_data(url, company_data_token())
@@ -334,7 +337,6 @@ def from_row(row: dict[str, Any] | None) -> Branding:
 
 __all__ = [
     "DEFAULT",
-    "DEFAULT_COMPANY_DATA_URL",
     "DEFAULT_NAME",
     "Branding",
     "BrandingError",
