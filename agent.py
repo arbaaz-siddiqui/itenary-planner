@@ -137,6 +137,28 @@ def _load_prompt(name: str) -> str:
     return (PROMPTS_DIR / name).read_text(encoding="utf-8")
 
 
+def _brand_lines() -> list[str]:
+    """The company the agent speaks for, set from the admin panel.
+
+    Nothing while the brand is unset (the prompt already says Gujju Tours).
+    The contact line is the only place the agent may take a phone number or
+    email from: before, it had none and could only invent one.
+    """
+    import branding
+
+    b = branding.current()
+    if b == branding.DEFAULT:
+        return []
+    lines = [f"- You work for {b.company_name}; call the company {b.company_name}."]
+    contact = " and ".join(x for x in (b.phone, b.email) if x)
+    if contact:
+        lines.append(
+            f"- A customer who wants a person, a call back or to book offline: {contact}. "
+            "Never give any other phone number or email."
+        )
+    return lines
+
+
 def load_system_prompt(*, surface: str = "streamlit") -> str:
     from datetime import timezone, timedelta
     _ist = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=5, minutes=30)))
@@ -164,6 +186,7 @@ def load_system_prompt(*, surface: str = "streamlit") -> str:
             f"- Today's date: {today}",
             _date_rule,
             f"- Surface: {surface}",
+            *_brand_lines(),
         ]
         return "\n".join(parts)
 
@@ -175,6 +198,7 @@ def load_system_prompt(*, surface: str = "streamlit") -> str:
         f"- Today's date: {today}",
         _date_rule,
         f"- Surface: {surface}",
+        *_brand_lines(),
     ]
     if surface == "whatsapp":
         parts.extend(["", _load_prompt("whatsapp_addendum.md").rstrip()])

@@ -136,6 +136,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # warm-loaded here, so a slow build or a missing API key can't block boot
     # or fail the deploy's healthcheck.
     configure_logging(prod=True)
+    # White label: company name and contact from the company-data API, checked
+    # now (in the background) and every 24 hours. A change rebuilds the agent.
+    import branding
+
+    branding.on_change(get_whatsapp_agent.cache_clear)
+    branding.start_auto_refresh(wait_first=0)
     log.info("whatsapp_service_ready")
     yield
     log.info("whatsapp_service_stopping")

@@ -535,9 +535,13 @@ def should_hand_off(
 
 
 def get_handoff_contact() -> dict[str, str]:
+    """Who a customer reaches for a person: the admin-set branding first."""
+    import branding
+
+    b = branding.current()
     return {
-        "phone": HANDOFF_CONTACT_PHONE,
-        "email": HANDOFF_CONTACT_EMAIL,
+        "phone": b.phone or HANDOFF_CONTACT_PHONE,
+        "email": b.email or HANDOFF_CONTACT_EMAIL,
         "whatsapp": HANDOFF_WHATSAPP,
         "working_hours": HANDOFF_WORKING_HOURS,
     }
@@ -978,7 +982,7 @@ _INJECTION_PATTERNS: list[tuple[str, str]] = [
 ]
 
 _INJECTION_REPLY = (
-    "I'm the Gujju Tours trip planner, so that's outside what I can help "
+    "I'm the {brand} trip planner, so that's outside what I can help "
     "with — but I'd love to get you to Dubai! Tell me your dates and how "
     "many of you are travelling, and I'll pull up flights, hotels and tours."
 )
@@ -996,7 +1000,11 @@ def detect_prompt_injection(text: str) -> str | None:
 
 
 def injection_reply() -> str:
-    return _INJECTION_REPLY
+    import branding
+
+    b = branding.current()
+    brand = "Gujju Tours" if b.is_default_brand else b.company_name
+    return _INJECTION_REPLY.format(brand=brand)
 
 
 def normalize_reply(text: str) -> str:

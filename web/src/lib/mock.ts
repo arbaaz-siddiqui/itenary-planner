@@ -3,6 +3,7 @@
 // exercisable before the real API exists. State lives in memory plus
 // localStorage so a refresh still shows your sessions.
 
+import { DEFAULT_BRANDING, type Branding } from "./branding";
 import type {
   AdminOverview,
   AdminSearch,
@@ -280,6 +281,10 @@ const mockAdmin = {
 
 export const mockApi = {
   ...mockAdmin,
+  async branding(): Promise<Branding> {
+    return DEFAULT_BRANDING;
+  },
+
   async login(email: string, password: string): Promise<{ user: User }> {
     await delay(400);
     if (!email || !password) {

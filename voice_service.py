@@ -700,6 +700,16 @@ def _stream_planner_turn(
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     configure_logging(prod=False)
+    # White label: the greeting and the agent's company come from the
+    # company-data API (checked now and every 24 hours).
+    import branding
+
+    def _drop_agent() -> None:
+        global _voice_agent_instance
+        _voice_agent_instance = None
+
+    branding.on_change(_drop_agent)
+    branding.start_auto_refresh(wait_first=0)
     log.info("voice_service_ready", vapi_configured=bool(VAPI_API_KEY))
     yield
 
@@ -769,7 +779,9 @@ async def vapi_chat_completions(request: Request) -> Any:
         t0 = time.perf_counter()
         yield _sse_chunk(cid, model, {"role": "assistant"}, None)
         if not transcript.strip():
-            reply = "Hello! Main Nikki hoon Gujju Tours se. Kahan jaana hai aapko?"
+            import branding
+
+            reply = f"Hello! Main Nikki hoon {branding.spoken_name()} se. Kahan jaana hai aapko?"
             yield _sse_chunk(cid, model, {"content": reply}, None)
             yield _sse_chunk(cid, model, {}, "stop")
             yield "data: [DONE]\n\n"

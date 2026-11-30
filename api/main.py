@@ -24,7 +24,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 import observability
 
-from . import admin, auth, db, repository
+from . import admin, auth, branding_routes, db, repository
 
 log = logging.getLogger("chat_api")
 
@@ -58,7 +58,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         log.info("migrations_applied", extra={"files": applied})
     except Exception as e:  # noqa: BLE001
         log.error("migrations_failed: %s", e)
+    # White-label branding: the last saved company details at once, then the
+    # company-data API checked in the background now and every 24 hours.
+    branding_routes.load_saved()
+    branding_task = asyncio.create_task(branding_routes.refresh_loop())
     yield
+    branding_task.cancel()
     db.close_pool()
     log.info("chat_api_stopping")
 
@@ -91,6 +96,8 @@ app.add_middleware(
 
 # Admin panel (read-only, ADMIN_EMAILS only; everyone else gets 404).
 app.include_router(admin.router)
+# White-label branding: public name, contact and logo (from company-data).
+app.include_router(branding_routes.public_router)
 
 
 # ---------------------------------------------------------------- schemas
@@ -1038,7 +1045,16 @@ def _get_agent() -> Any:
     if "agent" not in _agent_cache:
         from agent import build_postgres_checkpoint, build_react_agent
 
+        # The checkpointer holds a connection pool: build it once, even when the
+        # agent is rebuilt after a branding change.
+        if "checkpoint" not in _agent_cache:
+            _agent_cache["checkpoint"] = build_postgres_checkpoint()
         _agent_cache["agent"] = build_react_agent(
-            surface="streamlit", checkpoint_store=build_postgres_checkpoint()
+            surface="streamlit", checkpoint_store=_agent_cache["checkpoint"]
         )
     return _agent_cache["agent"]
+
+
+# A new brand changes the system prompt (company name, contact details), which
+# is fixed when the agent is built: drop it so the next turn builds it again.
+branding_routes.on_change.append(lambda: _agent_cache.pop("agent", None))
